@@ -1,3 +1,14 @@
+-- ============================================================
+--  Statistique 3:
+--  Bikes statistics: bike list having done at least 10 routes
+--  in the last 30 days, by decreasing number of routes
+-- ============================================================
+SELECT id_velo
+FROM Emprunts
+WHERE dt_depart >= CURRENT_DATE - INTERVAL '30 day'
+GROUP BY id_velo
+ORDER BY COUNT(*)
+;
 
 -- ============================================================
 --  Statistique 4:
