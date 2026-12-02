@@ -58,14 +58,14 @@
 
 ## Etapa 5 — Consultas e operações SQL
 
-- [ ] Listar todas as consultas exigidas pelo enunciado específico
-- [ ] Implementar as consultas de dados (SELECT)
+- [✅] Listar todas as consultas exigidas pelo enunciado específico
+- [✅] Implementar as consultas de dados (SELECT)
 - [ ] Implementar as consultas estatísticas (COUNT, SUM, AVG etc., conforme exigido)
 - [ ] Implementar operações de inserção (INSERT)
 - [ ] Implementar operações de alteração (UPDATE)
 - [ ] Implementar operações de exclusão (DELETE)
 - [ ] Parametrizar as consultas sempre que possível
-- [ ] Criar o arquivo `select.sql`
+- [✅] Criar o arquivo `select.sql`
 - [ ] Criar o arquivo `update.sql`
 - [ ] Testar todas as consultas e operações
 - [ ] Verificar a legibilidade das consultas e resultados
@@ -148,8 +148,8 @@ NOM1_NOM2_NOM3_NOM4/
 
 ## Prazos
 
-| Data | Entrega |
-|---|---|
+| Data       | Entrega |
+|---         |---|
 | 14/10/2026 | Inscrição do grupo no Moodle |
 | 23/10/2026 | Primeiro diagrama entidade-relacionamento |
 | 10/12/2026 | Entrega final (confirmar horário exato) |
