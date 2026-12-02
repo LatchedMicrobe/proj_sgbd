@@ -128,8 +128,6 @@ Les scripts SQL sont regroupés dans le répertoire `sql/`.
 
 - Exécuter le script `sql/insert.sql` pour insérer les données dans les tables de la base de données.
 
-- Exécuter le script de peuplement approprié.
-
 - Configurer les paramètres de connexion à PostgreSQL dans le fichier `config_db.php`.
 
 - Vérifier la connexion à la base de données.
@@ -138,7 +136,7 @@ Les scripts SQL sont regroupés dans le répertoire `sql/`.
 
 Depuis la racine du projet, exécuter la commande suivante :
 
-```c
+```bash
 php -S localhost:8000 -t src
 ```
 
@@ -172,3 +170,41 @@ Les fichiers suivants sont utilisés pour le fonctionnement général de l'appli
 | `footer.php` | Pied de page commun des pages web. |
 | `config_db.php` | Configuration de la connexion à la base de données. |
 | `css/` | Feuilles de style de l'interface web. |
+
+## 11. Opérations de mise à jour
+
+Les opérations de mise à jour de la base de données sont regroupées dans le fichier `sql/update.sql`.
+
+Elles permettent de modifier les données de la base tout en respectant les contraintes d'intégrité et les règles de gestion définies.
+
+## 12. Structure du projet
+
+```text
+/
+├── README.md
+├── rapport.pdf
+├── modeleconceptuel.pdf
+├── modeleConceptuelCorrigido.pdf
+├── modele_relacional.pdf
+├── sql/
+│   ├── create.sql
+│   ├── drop.sql
+│   ├── insert.sql
+│   ├── select.sql
+│   ├── statistiques.sql
+│   └── update.sql
+└── src/
+    ├── index.php
+    ├── velos.php
+    ├── stations.php
+    ├── adherents.php
+    ├── emprunts.php
+    ├── maintenances.php
+    ├── statistiques.php
+    ├── gestion.php
+    ├── connect_pg.php
+    ├── config_db.php
+    ├── header.php
+    ├── footer.php
+    └── css/
+```
