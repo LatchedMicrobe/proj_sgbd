@@ -86,8 +86,10 @@ $sqlUtilisation = "
        COUNT(DISTINCT E.id_adherent) AS numero_adherents
     FROM velos B LEFT JOIN emprunts E
     ON B.id_velo = E.id_velo
-    WHERE E.dt_depart BETWEEN CURRENT_DATE - 30 AND CURRENT_DATE
+    AND E.dt_depart >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+    AND E.dt_depart <= CURRENT_TIMESTAMP
     GROUP BY B.id_velo
+    ORDER BY B.id_velo
 ";
 
 $resultUtilisation = executerRequete(
@@ -144,13 +146,13 @@ if ($dateSemaine !== null) {
                        SUM(E.distance_parcourue), 0
                    ) AS distance_totale,
                    ROUND(
-                       AVG(E.distance_parcourue), 2
+                       AVG(E.distance_parcourue)::numeric, 2
                    ) AS distance_moyenne
             FROM velos B
             LEFT JOIN emprunts E
                 ON B.id_velo = E.id_velo
-                AND E.dt_depart BETWEEN $1::date
-                                    AND $2::date
+                AND E.dt_depart >= $1::date
+                AND E.dt_depart < $2::date + INTERVAL '1 day'
             GROUP BY B.id_velo
             ORDER BY B.id_velo ASC
         ";
@@ -174,10 +176,11 @@ $sqlVelosUtilises = "
            COUNT(E.id_emprunt) AS numero_trajets
     FROM velos B JOIN emprunts E
     ON B.id_velo = E.id_velo
-    WHERE E.dt_depart BETWEEN CURRENT_DATE - 30 AND CURRENT_DATE
+    WHERE E.dt_depart >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+      AND E.dt_depart <= CURRENT_TIMESTAMP
     GROUP BY B.id_velo
     HAVING COUNT(E.id_emprunt) >= 10
-    ORDER BY numero_trajets DESC
+    ORDER BY numero_trajets DESC, B.id_velo
 ";
 
 $resultVelosUtilises = executerRequete(
@@ -192,11 +195,58 @@ $resultVelosUtilises = executerRequete(
 // le nombre de départs et d'arrivées au cours d'un mois donné.
 // ============================================================
 
-// TODO : Récupérer et valider le mois sélectionné.
+$moisSelectionne = filter_input(INPUT_GET, 'mois', FILTER_UNSAFE_RAW);
+$resultFrequentation = null;
+$moisInvalide = false;
 
-// TODO : Implémenter la requête SQL.
+if ($moisSelectionne !== null) {
+    $mois = is_string($moisSelectionne)
+        ? DateTimeImmutable::createFromFormat('!Y-m', $moisSelectionne)
+        : false;
 
-// TODO : Exécuter la requête avec les paramètres.
+    if (!$mois || $mois->format('Y-m') !== $moisSelectionne) {
+        $moisInvalide = true;
+    } else {
+        $debutMois = $mois->format('Y-m-d');
+        $finMois = $mois->modify('+1 month')->format('Y-m-d');
+
+        $sqlFrequentation = "
+            WITH mouvements AS (
+                SELECT id_station_depart AS id_station,
+                       COUNT(*) AS nb_depart,
+                       0 AS nb_arrive
+                FROM emprunts
+                WHERE dt_depart >= $1::date
+                  AND dt_depart < $2::date
+                GROUP BY id_station_depart
+
+                UNION ALL
+
+                SELECT id_station_arrive AS id_station,
+                       0 AS nb_depart,
+                       COUNT(*) AS nb_arrive
+                FROM emprunts
+                WHERE dt_arrive >= $1::date
+                  AND dt_arrive < $2::date
+                GROUP BY id_station_arrive
+            )
+            SELECT s.id_station,
+                   s.nom_station,
+                   COALESCE(SUM(m.nb_depart), 0) AS nb_depart,
+                   COALESCE(SUM(m.nb_arrive), 0) AS nb_arrive
+            FROM stations s
+            LEFT JOIN mouvements m ON s.id_station = m.id_station
+            GROUP BY s.id_station, s.nom_station
+            ORDER BY s.id_station
+        ";
+
+        $resultFrequentation = executerRequete(
+            $conn,
+            $sqlFrequentation,
+            [$debutMois, $finMois]
+        );
+    }
+}
 
 
 // ============================================================
@@ -207,9 +257,18 @@ $resultVelosUtilises = executerRequete(
 // d'indisponibilité.
 // ============================================================
 
-// TODO : Implémenter la requête SQL.
+$sqlMaintenance = "
+    SELECT id_velo,
+           COUNT(*) AS nb_intervention,
+           SUM(duree_intervention) AS duree_total_intervention
+    FROM historique_maintenances
+    WHERE dt_intervention >= CURRENT_TIMESTAMP - INTERVAL '1 year'
+      AND dt_intervention <= CURRENT_TIMESTAMP
+    GROUP BY id_velo
+    ORDER BY id_velo
+";
 
-// TODO : Exécuter la requête.
+$resultMaintenance = executerRequete($conn, $sqlMaintenance);
 
 
 // ============================================================
@@ -220,9 +279,33 @@ $resultVelosUtilises = executerRequete(
 // de départs respectif.
 // ============================================================
 
-// TODO : Implémenter la requête SQL.
+$sqlClassement = "
+    WITH departures AS (
+        SELECT a.commune,
+               s.id_station,
+               s.nom_station,
+               COUNT(*) AS nb_departs
+        FROM emprunts e
+        JOIN stations s ON e.id_station_depart = s.id_station
+        JOIN adresses a ON s.id_adresse = a.id_adresse
+        WHERE e.dt_depart >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+          AND e.dt_depart <= CURRENT_TIMESTAMP
+        GROUP BY a.commune, s.id_station, s.nom_station
+    ), classement AS (
+        SELECT *,
+               ROW_NUMBER() OVER (
+                   PARTITION BY commune
+                   ORDER BY nb_departs DESC, id_station ASC
+               ) AS rang
+        FROM departures
+    )
+    SELECT commune, id_station, nom_station, nb_departs, rang
+    FROM classement
+    WHERE rang <= 3
+    ORDER BY commune, rang
+";
 
-// TODO : Exécuter la requête.
+$resultClassement = executerRequete($conn, $sqlClassement);
 
 
 // ============================================================
@@ -323,6 +406,10 @@ require_once __DIR__ . '/header.php';
     <form method="GET"
           action="statistiques.php#distances"
           class="filter-form">
+
+        <?php if (is_string($moisSelectionne) && !$moisInvalide) { ?>
+            <input type="hidden" name="mois" value="<?= htmlspecialchars($moisSelectionne) ?>">
+        <?php } ?>
 
         <label for="date_semaine">
             Sélectionner un jour de la semaine :
@@ -430,13 +517,33 @@ require_once __DIR__ . '/header.php';
         et d'arrivées au cours d'un mois donné.
     </p>
 
-    <!-- TODO : Ajouter le formulaire de sélection du mois -->
+    <form method="GET"
+          action="statistiques.php#frequentation"
+          class="filter-form">
 
-    <!-- TODO : Afficher les résultats de la requête -->
+        <?php if (is_string($dateSemaine) && !$dateInvalide) { ?>
+            <input type="hidden" name="date_semaine" value="<?= htmlspecialchars($dateSemaine) ?>">
+        <?php } ?>
 
-    <p class="pending-message">
-        Fonctionnalité en cours de développement.
-    </p>
+        <label for="mois">Sélectionner un mois :</label>
+        <input type="month" name="mois" id="mois"
+               value="<?= htmlspecialchars(is_string($moisSelectionne) ? $moisSelectionne : '') ?>"
+               required>
+        <button type="submit" class="button">Rechercher</button>
+    </form>
+
+    <?php
+    if ($moisInvalide) {
+        echo '<p class="empty-message">Mois invalide.</p>';
+    } elseif ($resultFrequentation !== null) {
+        afficherTableau($resultFrequentation, [
+            'id_station' => 'ID station',
+            'nom_station' => 'Nom de la station',
+            'nb_depart' => 'Nombre de départs',
+            'nb_arrive' => "Nombre d'arrivées"
+        ]);
+    }
+    ?>
 
 </section>
 
@@ -453,11 +560,13 @@ require_once __DIR__ . '/header.php';
         Pour chaque vélo ayant fait l'objet d'au moins une intervention au cours de l'année écoulée, le nombre d'interventions et la durée totale d'indisponibilité.
     </p>
 
-    <!-- TODO : Afficher les résultats de la requête -->
-
-    <p class="pending-message">
-        Fonctionnalité en cours de développement.
-    </p>
+    <?php
+    afficherTableau($resultMaintenance, [
+        'id_velo' => 'ID vélo',
+        'nb_intervention' => "Nombre d'interventions",
+        'duree_total_intervention' => "Durée totale d'indisponibilité"
+    ]);
+    ?>
 
 </section>
 
@@ -474,11 +583,15 @@ require_once __DIR__ . '/header.php';
         Pour chaque commune, les trois stations ayant enregistré le plus grand nombre de départs au cours des trente derniers jours, avec leur nombre de départs respectif.
     </p>
 
-    <!-- TODO : Afficher les résultats de la requête -->
-
-    <p class="pending-message">
-        Fonctionnalité en cours de développement.
-    </p>
+    <?php
+    afficherTableau($resultClassement, [
+        'commune' => 'Commune',
+        'rang' => 'Rang',
+        'id_station' => 'ID station',
+        'nom_station' => 'Nom de la station',
+        'nb_departs' => 'Nombre de départs'
+    ]);
+    ?>
 
 </section>
 
