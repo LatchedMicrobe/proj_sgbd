@@ -125,16 +125,64 @@ ALTER TABLE emprunts
 -- ============================================================
 
 ALTER TABLE velos
-    ADD CONSTRAINT chk_velo CHECK (velos.etat IN ('disponible','en enprunt','en maintenance','en panne'));
+    ADD CONSTRAINT chk_velo CHECK (velos.etat IN ('disponible','en emprunt','en maintenance','en panne'));
+
+ALTER TABLE emprunts
+    ADD CONSTRAINT chk_dt_emprunt_emprunt CHECK (emprunts.dt_depart <= emprunts.dt_arrive OR emprunts.dt_arrive IS NULL);
+
     --TODO: A station can only have a number of relationships with velos at most equal to its max capacity (use functions)
 
 -- ============================================================
 --   Triggers tables                                          
 -- ============================================================
-    --TODO: A adhrent can only have a single emprunt "en cours" (discuss if emprunt should have attribut etat), for now implement using dt arrive IS NULL
+    --A adhrent can only have a single emprunt "en cours" (discuss if emprunt should have attribut etat), for now implement using dt arrive IS NULL
+    CREATE OR REPLACE FUNCTION check_adhrent_possible()
+    RETURNS TRIGGER
+    LANGUAGE plpgsql
+    AS $$
+    DECLARE
+    nb_emprunts_cours INTEGER;
+    BEGIN
+        SELECT COUNT(*) INTO nb_emprunts_cours
+        FROM emprunts
+        WHERE emprunts.id_adherent = NEW.id_adherent AND dt_arrive IS NULL;
+        IF (nb_emprunts_cours >= 1)
+            THEN
+                RAISE EXCEPTION 'There already is a emprunts on cours for a adherent';
+        END IF;
+        RETURN NEW;
+    END;
+    $$
+    ;
+    
+    
+    CREATE TRIGGER single_emprunt_cours
+    BEFORE INSERT ON emprunts
+    FOR EACH ROW
+    EXECUTE FUNCTION check_adhrent_possible();
     --TODO (probably with multiple triggers): Update etat of velo according to the relationship it gets (if it has a relationship stocke, is disponible, if we insert the velo in a relationship with emprunt, it should change to en emprunt, the same with maintenance)
-        --Restriction: A velo can only be in emprunt if its state is disponible and if its battery is suficient
-        --Restriction: Check the etat variable to decided if it even can enter that relationship
-        --Restriction: Every time a velo currently en emprunt is stocked in a station, put the the arrived station in emprunt and change status of velo
-    --TODO: Distance parcorue must be, at least, the distance between the two stations
-   
+    
+    --A velo can only be in emprunt if its state is disponible and if its battery is suficient
+
+    CREATE OR REPLACE FUNCTION chk_velo_possible_emprunt_func()
+    RETURNS TRIGGER
+    LANGUAGE plpgsql
+    AS $$
+    DECLARE
+    BEGIN
+        IF EXISTS ( SELECT *
+                    FROM velos
+                    WHERE NEW.id_velo = velos.id_velo AND (velos.etat != 'disponible' OR velos.niveau_de_charge_baterie < 25)
+                  )
+            THEN
+                RAISE EXCEPTION 'Velo non disponible or its battery is low';
+        END IF;
+        RETURN NEW;
+    END;
+    $$
+    ;
+
+    CREATE TRIGGER chk_velo_possible_emprunt
+    BEFORE INSERT ON emprunts
+    FOR EACH ROW
+    EXECUTE FUNCTION chk_velo_possible_emprunt_func();
