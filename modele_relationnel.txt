@@ -4,7 +4,7 @@ Historique_Maintenances(id_maintenance, dt_intervention, nature_intervention, du
 
 Stations(id_station, nom_station, coordennes_GPS, capacite, #id_adresse (NonNull, Unique))
 
-Adresse(id_adresse, adresse, commune)
+Adresses(id_adresse, adresse, commune)
 
 Adherents(id_adherent, nom_adherent, prénom, email, numero_tel, dt_adherion, #id_adresse(NonNull))
 

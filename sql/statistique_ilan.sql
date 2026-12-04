@@ -1,3 +1,14 @@
+-- ============================================================
+--  Statistique 3:
+--  Bikes statistics: bike list having done at least 10 routes
+--  in the last 30 days, by decreasing number of routes
+-- ============================================================
+SELECT id_velo
+FROM Emprunts
+WHERE dt_depart >= CURRENT_DATE - INTERVAL '30 day'
+GROUP BY id_velo
+ORDER BY COUNT(*) DESC
+;
 
 -- ============================================================
 --  Statistique 4:
@@ -5,24 +16,26 @@
 --  departments and arrival in a selected months
 -- ============================================================
 SELECT id_station,
-    nom_station
+    nom_station,
     SUM(nb_depart) as nb_depart, 
-    SUM(nb_arrive) as nb_arrive
+    SUM(nb_arrivee) as nb_arrivee
 FROM (
-    SELECT id_station_depart as id_station,
-        COUNT(id_station_depart) as nb_depart,
-        0 as nb_arrivee
-    FROM Eprunts
-    WHERE dt_depart >= CURRENT_DATE - INTERVAL '1 month'
+        SELECT id_station_depart as id_station,
+            COUNT(id_station_depart) as nb_depart,
+            0 as nb_arrivee
+        FROM Emprunts
+        WHERE dt_depart >= CURRENT_DATE - INTERVAL '1 month'
+        GROUP BY id_station_depart
 
-    UNION ALL
+        UNION ALL
 
-    SELECT id_station_depart as id_station,
-        0 as nb_depart,
-        COUNT(id_velo_arrive) as nb_arrivee
-    FROM Eprunts
-    WHERE dt_arrive >= CURRENT_DATE - INTERVAL '1 month'
-    )
+        SELECT id_station_arrive as id_station,
+            0 as nb_depart,
+            COUNT(id_station_arrive) as nb_arrivee
+        FROM Emprunts
+        WHERE dt_arrive >= CURRENT_DATE - INTERVAL '1 month'
+        GROUP BY id_station_arrive
+    ) as stations_freq
     NATURAL JOIN Stations
 GROUP BY id_station, nom_station
 ;
@@ -54,8 +67,8 @@ WITH Departures AS (
         nom_station,
         COUNT(*) as nb_departs
     FROM Emprunts
-        INNER JOIN Station ON id_station_depart = id_station
-        NATURAL JOIN Adresse
+        INNER JOIN Stations ON id_station_depart = id_station
+        NATURAL JOIN Adresses
     GROUP BY commune, id_station, nom_station
 )
 SELECT commune, id_station, nom_station, nb_departs
@@ -64,7 +77,8 @@ WHERE (
     SELECT COUNT(*)
     FROM Departures d2
     WHERE d2.commune = d1.commune
-        AND d2.nb_depart > d1.nb_depart
+        AND d2.nb_departs > d1.nb_departs
     ) < 3
-ORDER BY commune, id_station, nom_station, nb_depart DESC
+ORDER BY commune, id_station, nom_station, d1.nb_departs DESC
+;
 
