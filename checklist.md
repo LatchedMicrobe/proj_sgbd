@@ -9,7 +9,7 @@
 - [✅] Identificar todas as funcionalidades exigidas
 - [✅] Dividir as responsabilidades entre os integrantes
 - [✅] Escolher o SGBD: PostgreSQL ou MySQL
-- [ ] Definir as ferramentas e o ambiente de desenvolvimento
+- [✅] Definir as ferramentas e o ambiente de desenvolvimento
 
 ## Etapa 2 — Modelagem conceitual
 

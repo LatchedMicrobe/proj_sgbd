@@ -59,7 +59,6 @@ function afficherTableau($result, $colonnes)
     while ($ligne = pg_fetch_assoc($result)) {
 
         echo '<tr>';
-
         foreach ($colonnes as $champ => $titre) {
             echo '<td>';
             echo htmlspecialchars($ligne[$champ] ?? '—');
@@ -77,19 +76,26 @@ function afficherTableau($result, $colonnes)
 
 // ============================================================
 // Consultation 8 :
-// Liste des vélos actuellement en maintenance, avec les informations relatives à leur dernière intervention.
+// Liste des vélos actuellement en maintenance, avec les
+// informations relatives à leur intervention en cours.
+// Les triggers T5 et T6 mettent à jour l'état du vélo.
+// Une intervention en cours possède une date de fin NULL.
 // ============================================================
 
 $sqlMaintenance = "
-    SELECT id_velo,marque, modele,etat, dt_intervention, nature_intervention, duree_intervention 
-    FROM velos
-    NATURAL JOIN historique_maintenances
-    WHERE etat = 'en maintenance'
-    AND dt_intervention = (
-        SELECT MAX(dt_intervention)
-        FROM historique_maintenances h
-        WHERE h.id_velo = velos.id_velo
-    )
+    SELECT v.id_velo,
+           v.marque,
+           v.modele,
+           v.etat,
+           h.dt_intervention,
+           h.nature_intervention,
+           h.duree_intervention
+    FROM velos v
+    JOIN historique_maintenances h
+        ON h.id_velo = v.id_velo
+    WHERE v.etat = 'en maintenance'
+      AND h.dt_fin_intervention IS NULL
+    ORDER BY v.id_velo ASC
 ";
 
 $resultMaintenance = executerRequete(
@@ -108,8 +114,13 @@ $sqlHistorique = "
            v.marque,
            v.modele,
            h.dt_intervention,
+           h.dt_fin_intervention,
            h.nature_intervention,
-           h.duree_intervention
+           h.duree_intervention,
+           CASE
+               WHEN h.dt_fin_intervention IS NULL THEN 'En cours'
+               ELSE 'Terminée'
+           END AS statut
     FROM historique_maintenances h
     JOIN velos v
         ON h.id_velo = v.id_velo
@@ -148,7 +159,6 @@ require_once __DIR__ . '/header.php';
 <section class="panel">
 
     <div class="actions">
-
         <a class="button" href="#en-maintenance">
             Vélos en maintenance
         </a>
@@ -169,11 +179,10 @@ require_once __DIR__ . '/header.php';
 <section class="panel" id="en-maintenance">
 
     <h2>Vélos actuellement en maintenance</h2>
-
     <p>
         Liste des vélos actuellement en maintenance,
         avec les informations relatives à leur
-        dernière intervention.
+        intervention en cours.
     </p>
 
     <?php
@@ -192,7 +201,6 @@ require_once __DIR__ . '/header.php';
 
 </section>
 
-
 <!-- ========================================================
      Historique complet des interventions
      ======================================================== -->
@@ -207,7 +215,6 @@ require_once __DIR__ . '/header.php';
     </p>
 
     <?php if ($resultHistorique) { ?>
-
         <p>
             Nombre total d'interventions :
             <?= pg_num_rows($resultHistorique) ?>
@@ -223,14 +230,15 @@ require_once __DIR__ . '/header.php';
         'marque' => 'Marque',
         'modele' => 'Modèle',
         'dt_intervention' => "Date d'intervention",
+        'dt_fin_intervention' => "Date de fin d'intervention",
         'nature_intervention' => "Nature de l'intervention",
-        'duree_intervention' => 'Durée'
+        'duree_intervention' => 'Durée',
+        'statut' => 'Statut'
     ]);
 
     ?>
 
 </section>
-
 <?php
 
 require_once __DIR__ . '/footer.php';

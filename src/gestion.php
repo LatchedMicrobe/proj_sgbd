@@ -14,6 +14,13 @@ $local = PHP_SAPI === 'cli-server'
 if (!$local) {
 
     $passwordHash = getenv('GESTION_PASSWORD_HASH');
+    if (!$passwordHash) {
+        $hashPath = __DIR__ . '/../../gestion_password.hash';
+
+        if (is_readable($hashPath)) {
+            $passwordHash = trim(file_get_contents($hashPath));
+        }
+    }
 
     if (!$passwordHash) {
         http_response_code(403);
@@ -147,10 +154,16 @@ $tables = [
         'fields' => [
             'dt_intervention' =>
                 ["Date d'intervention", 'date', false],
+
+            'dt_fin_intervention' =>
+                ["Date de fin d'intervention", 'date', false],
+
             'nature_intervention' =>
                 ['Nature', 'text', false],
+
             'duree_intervention' =>
                 ['Durée', 'integer', false],
+
             'id_velo' =>
                 ['Vélo', 'velos', true]
         ]
@@ -175,7 +188,7 @@ $tables = [
 
 $etats = [
     'disponible',
-    'en enprunt',
+    'en emprunt',
     'en maintenance',
     'en panne'
 ];
@@ -502,6 +515,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
+    $transaction = false;
+
     try {
 
         $token = $_POST['csrf_token'] ?? '';
@@ -545,6 +560,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new InvalidArgumentException(
                 'Identifiant invalide.'
             );
+        }
+
+// ====================================================
+// Protection des opérations non couvertes par les triggers
+// ====================================================
+
+        $champFin = null;
+        $ancien = null;
+
+        if ($table === 'emprunts') {
+            $champFin = 'dt_arrive';
+        } elseif ($table === 'historique_maintenances') {
+            $champFin = 'dt_fin_intervention';
+        }
+
+        if ($champFin !== null && $action !== 'insert') {
+
+            // Verrouiller l'enregistrement pendant sa modification.
+            if (!executerRequete($conn, 'BEGIN')) {
+                throw new RuntimeException(
+                    'Impossible de démarrer la transaction.'
+                );
+            }
+
+            $transaction = true;
+
+            $sqlAncien = "SELECT id_velo, $champFin
+                          FROM $table
+                          WHERE $pk = $1
+                          FOR UPDATE";
+
+            $resultAncien = executerRequete(
+                $conn,
+                $sqlAncien,
+                [$id]
+            );
+
+            if (!$resultAncien) {
+                throw new RuntimeException(
+                    'Impossible de lire cet enregistrement.'
+                );
+            }
+
+            $ancien = pg_fetch_assoc($resultAncien);
+
+            if (!$ancien) {
+                throw new RuntimeException(
+                    'Enregistrement introuvable.'
+                );
+            }
+
+            if ($action === 'delete' &&
+                $ancien[$champFin] === null) {
+
+                throw new InvalidArgumentException(
+                    "Terminez l'opération avant de la supprimer."
+                );
+            }
         }
 
 // ====================================================
@@ -640,8 +713,78 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
+// Validation supplémentaire des maintenances
+
+            if ($table === 'historique_maintenances') {
+
+                $debut = $params[
+                    array_search('dt_intervention', $colonnes)
+                ];
+
+                $fin = $params[
+                    array_search('dt_fin_intervention', $colonnes)
+                ];
+
+                if ($fin !== null &&
+                    ($debut === null || $fin < $debut)) {
+
+                    throw new InvalidArgumentException(
+                        "La date de fin doit être postérieure ou égale à la date d'intervention."
+                    );
+                }
+            }
+
+// Validation des opérations non couvertes par les triggers
+
+            if ($champFin !== null) {
+
+                $fin = $params[
+                    array_search($champFin, $colonnes)
+                ];
+
+                $velo = $params[
+                    array_search('id_velo', $colonnes)
+                ];
+
+                if ($action === 'insert' && $fin !== null) {
+
+                    throw new InvalidArgumentException(
+                        'Laissez la date de fin vide à la création. '
+                        . 'Modifiez ensuite le dossier pour le terminer.'
+                    );
+                }
+
+                if ($action === 'update') {
+
+                    if ((int) $ancien['id_velo'] !== (int) $velo) {
+                        throw new InvalidArgumentException(
+                            "Le vélo associé ne peut pas être modifié."
+                        );
+                    }
+
+                    if ($ancien[$champFin] !== null && $fin === null) {
+                        throw new InvalidArgumentException(
+                            'Une opération terminée ne peut pas être rouverte.'
+                        );
+                    }
+                }
+            }
+
+            if ($table === 'velos' && $action === 'insert') {
+
+                $etat = $params[array_search('etat', $colonnes)];
+
+                if (in_array($etat, ['en emprunt', 'en maintenance'], true)) {
+                    throw new InvalidArgumentException(
+                        "Créez un emprunt ou une maintenance pour obtenir cet état."
+                    );
+                }
+            }
+
 // ================================================
 // INSERT
+// Les triggers PostgreSQL contrôlent les emprunts et les
+// maintenances et mettent automatiquement à jour l'état.
 // ================================================
 
             if ($action === 'insert') {
@@ -665,6 +808,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ================================================
 // UPDATE
+// La date de fin déclenche la remise à disposition du vélo.
+// Les transitions d'état sont contrôlées par PostgreSQL.
 // ================================================
 
             } else {
@@ -694,17 +839,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$result) {
 
-            throw new RuntimeException(
-                "Opération impossible. Vérifiez les données "
-                . "et les contraintes de la base."
-            );
+            $erreur = pg_last_error($conn);
+
+            if (strpos($erreur, 'Velo non disponible ou batterie insuffisante') !== false) {
+
+                throw new RuntimeException(
+                    "Le vélo est indisponible ou sa batterie est insuffisante (minimum 25 %)."
+                );
+
+            } elseif (strpos($erreur, 'Current etat does not allow a maintenance') !== false) {
+
+                throw new RuntimeException(
+                    "L'état actuel du vélo ne permet pas une maintenance."
+                );
+
+            } elseif (strpos($erreur, 'Transition not allowed') !== false) {
+
+                throw new RuntimeException(
+                    "Ce changement d'état n'est pas autorisé."
+                );
+
+            } elseif (strpos($erreur, 'uq_adherent_emprunt_cours') !== false) {
+
+                throw new RuntimeException(
+                    "Cet adhérent possède déjà un emprunt en cours."
+                );
+
+            } elseif (strpos($erreur, 'uq_velo_emprunt_cours') !== false) {
+
+                throw new RuntimeException(
+                    "Ce vélo possède déjà un emprunt en cours."
+                );
+
+            } elseif (strpos($erreur, 'uq_velo_maintenance_cours') !== false) {
+
+                throw new RuntimeException(
+                    "Ce vélo est déjà en maintenance."
+                );
+
+            } else {
+
+                throw new RuntimeException(
+                    "Opération impossible. Vérifiez les données et les contraintes de la base."
+                );
+            }
         }
 
         if (pg_affected_rows($result) === 0) {
-
             throw new RuntimeException(
                 'Enregistrement introuvable.'
             );
+        }
+
+        if ($transaction) {
+
+            if (!executerRequete($conn, 'COMMIT')) {
+                throw new RuntimeException(
+                    "Impossible de valider l'opération."
+                );
+            }
+
+            $transaction = false;
         }
 
 // Redirection après succès
@@ -721,6 +916,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
 
     } catch (InvalidArgumentException | RuntimeException $e) {
+
+        if ($transaction) {
+            executerRequete($conn, 'ROLLBACK');
+        }
 
         $erreur = $e->getMessage();
     }
@@ -1122,9 +1321,7 @@ require_once __DIR__ . '/header.php';
                                         ? 'selected' : '' ?>
                                 >
 
-                                    <?= h($etat === 'en enprunt'
-                                        ? 'En emprunt'
-                                        : ucfirst($etat)) ?>
+                                    <?= h(ucfirst($etat)) ?>
 
                                 </option>
 
@@ -1177,6 +1374,20 @@ require_once __DIR__ . '/header.php';
                                 ? 'placeholder="POINT(-0.5792 44.8378)"'
                                 : '' ?>
                         >
+
+                        <?php if (
+                            ($table === 'emprunts' && $nom === 'dt_arrive') ||
+                            ($table === 'historique_maintenances' &&
+                             $nom === 'dt_fin_intervention')
+                        ) { ?>
+
+                            <small>
+                                <?= $editData
+                                    ? 'Renseigner pour terminer une opération en cours.'
+                                    : 'Laisser vide lors de la création.' ?>
+                            </small>
+
+                        <?php } ?>
 
                         <?php if ($type === 'gps') { ?>
 
