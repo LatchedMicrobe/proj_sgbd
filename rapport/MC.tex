@@ -1,0 +1,73 @@
+Le système couvre les vélos, avec leurs caractéristiques, leur état, leur niveau de batterie et leur station actuelle, ainsi que les stations, les adhérents, les emprunts et les interventions de maintenance. Pour chacun de ces éléments, il doit être possible d'ajouter, de modifier et de supprimer des enregistrements.
+
+Côté consultation, le système doit afficher la disponibilité des vélos et des places en station, ainsi que l'historique d'utilisation de chaque vélo et de chaque adhérent. Il doit aussi produire des statistiques sur l'utilisation du service.
+
+\subsection{Regles de gestion}
+
+Afin de garantir la cohérence des informations et le bon fonctionnement du système, les règles de gestion suivantes ont été identifiées :
+
+\begin{description}
+  \item[RG1] Chaque vélo, station, adhérent, adresse, emprunt et intervention de maintenance possède un identifiant unique;
+  \item[RG2] Un vélo est dans l'un des états suivants : disponible, en emprunt, en maintenance ou en panne;
+  \item[RG3] Le niveau de batterie d'un vélo est compris entre 0\,\% et 100\,\%;
+  \item[RG4] Le nombre de vélos présents dans une station ne peut pas dépasser sa capacité;
+  \item[RG5] Un vélo ne peut être emprunté que s'il est disponible et que sa batterie est supérieure à 20\,\%;
+  \item[RG6] Un vélo ne peut avoir qu'un seul emprunt en cours. Il en va de même pour un adhérent;
+  \item[RG7] Un emprunt concerne un seul adhérent, un seul vélo et une station de départ. La station d'arrivée ainsi que la date et l'heure de retour sont renseignées au retour. La station d'arrivée peut être différente de celle de départ;
+  \item[RG8] La date et l'heure de retour sont postérieures à la date et à l'heure de départ;
+  \item[RG9] Un vélo peut faire l'objet de plusieurs interventions de maintenance, mais d'une seule à la fois;
+  \item[RG10] Les changements d'état d'un vélo doivent suivre des transitions autorisées. Par exemple, un vélo en emprunt ne peut pas passer directement en maintenance.
+\end{description}
+
+\subsection{Identification des entités}
+
+Six entités principales sont identifiées pour représenter le système de gestion de la flotte de vélos :
+\begin{itemize}
+    \item \textbf{Vélo :} Représente les vélos de la flotte, notamment leur marque, leur modèle, leur date de mise en service, leur état et leur niveau de batterie;
+    \item \textbf{Station :} Représente les stations de vélos, notamment leur nom, leurs coordonnées GPS et leur capacité maximale;
+    \item \textbf{Adhérent :} Représente les utilisateurs inscrits, notamment leurs informations personnelles, leurs coordonnées et leur date d'adhésion;
+    \item \textbf{Emprunt :} Représente les emprunts effectués, notamment les dates, les horaires et la distance parcourue;
+    \item \textbf{Historique Maintenance :} Représente les interventions de maintenance effectuées sur les vélos, notamment la date, la nature et la durée de l'intervention;
+    \item \textbf{Adresse :} Représente les adresses associées aux utilisateurs et aux stations, notamment l'adresse et la commune.
+\end{itemize}
+
+\subsection{Associações e cardinalidades}
+
+Avec les entités, on définit les associations entre elles selon les règles de gestion du système. On les affiche dans le tableau si dessous (tab \ref{tab:cardinalites}) :
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.2cm} >{\centering\arraybackslash}p{2.8cm} X}
+    \toprule
+    \textbf{Entités liées} & \textbf{Cardinalités} & \textbf{Description} \\
+    \midrule
+    Vélo -- Station
+      & (0,1) -- (0,N)
+      & Un vélo peut être situé dans une station, tandis qu'une station peut accueillir plusieurs vélos. \\
+    Vélo -- Emprunt
+      & (0,N) -- (1,1)
+      & Un vélo peut faire l'objet de plusieurs emprunts au fil du temps, mais chaque emprunt est associé à un seul vélo. \\
+    Adhérent -- Emprunt
+      & (0,N) -- (1,1)
+      & Un adhérent peut effectuer plusieurs emprunts, mais chaque emprunt appartient à un seul adhérent. \\
+    Station -- Emprunt (départ)
+      & (0,N) -- (1,1)
+      & Une station peut être le point de départ de plusieurs emprunts, tandis que chaque emprunt possède une seule station de départ. \\
+    Station -- Emprunt (arrivée)
+      & (0,N) -- (0,1)
+      & Une station peut recevoir plusieurs retours ; un emprunt ne possède une station d'arrivée qu'une fois terminé. \\
+    Vélo -- Historique maintenance
+      & (0,N) -- (1,1)
+      & Un vélo peut faire l'objet de plusieurs interventions de maintenance, chaque intervention étant associée à un seul vélo. \\
+    Adresse -- Station
+      & (0,N) -- (1,1)
+      & Une adresse peut être associée à plusieurs stations, tandis que chaque station possède une seule adresse. \\
+    Adresse -- Adhérent
+      & (0,N) -- (1,1)
+      & Une adresse peut être associée à plusieurs adhérents, tandis que chaque adhérent possède une seule adresse. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Associations entre entités et cardinalités du modèle conceptuel}
+  \label{tab:cardinalites}
+\end{table}
+
