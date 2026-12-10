@@ -1,5 +1,5 @@
 -- Donnees fictives pour Flotte de Velos (PostgreSQL + PostGIS).
--- Executer create.sql avant ce fichier.
+-- Executer create.sql et installer les triggers avant ce fichier.
 -- Ce script ajoute un jeu de donnees sans supprimer les enregistrements existants.
 -- Attention : une nouvelle execution peut creer des doublons logiques.
 
@@ -12,10 +12,13 @@ DECLARE
     velos_ids INTEGER[] := ARRAY[]::INTEGER[];
     adresse_id INTEGER;
     nouvel_id INTEGER;
+    emprunt_id INTEGER;
+    maintenance_id INTEGER;
     i INTEGER;
     velo_index INTEGER;
     station_index INTEGER;
     depart DATE;
+    intervention DATE;
     noms TEXT[] := ARRAY['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert',
                          'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau'];
     prenoms TEXT[] := ARRAY['Alice', 'Hugo', 'Emma', 'Louis', 'Chloe',
@@ -55,57 +58,87 @@ BEGIN
 
         INSERT INTO adherents (nom_adherent, prenom, email, numero_tel, dt_adhesion, id_adresse)
         VALUES (noms[1 + ((i - 1) % 10)], prenoms[1 + ((i + 2) % 10)],
-                'user' || i || '_' || adresse_id || '@example.org',
+                'u' || adresse_id || '@ex.org',
                 '06' || lpad(i::TEXT, 8, '0'),
                 DATE '2026-01-01' + i, adresse_id)
         RETURNING id_adherent INTO nouvel_id;
         adherents_ids := array_append(adherents_ids, nouvel_id);
     END LOOP;
 
-    -- Velos : 40 disponibles, 5 en maintenance, 5 en emprunt.
+    -- Tous les velos sont initialement disponibles et suffisamment charges.
+    -- Les triggers modifient ensuite leur etat.
     FOR i IN 1..50 LOOP
         INSERT INTO velos (marque, modele, dt_mise_en_service, etat,
                            niveau_de_charge_baterie, id_station)
         VALUES (CASE WHEN i % 2 = 0 THEN 'Decathlon' ELSE 'Gitane' END,
                 CASE WHEN i % 2 = 0 THEN 'Elops 920 E' ELSE 'e-City' END,
                 DATE '2026-03-01' + i,
-                CASE WHEN i > 45 THEN 'en emprunt'
-                     WHEN i > 40 THEN 'en maintenance' ELSE 'disponible' END,
+                'disponible',
                 30 + ((i * 7) % 71),
-                CASE WHEN i > 45 THEN NULL
-                     ELSE stations_ids[1 + ((i - 1) % 10)] END)
+                stations_ids[1 + ((i - 1) % 10)])
         RETURNING id_velo INTO nouvel_id;
         velos_ids := array_append(velos_ids, nouvel_id);
     END LOOP;
 
-    -- Trajets termines : depart et arrivee a la station actuelle du velo.
+    -- Vingt interventions terminees, anterieures aux trajets.
+    -- INSERT : T4 et T5 ; UPDATE : T6. T7 valide les transitions.
+    FOR i IN 1..20 LOOP
+        intervention := DATE '2026-08-01' + i;
+
+        INSERT INTO historique_maintenances
+            (dt_intervention, dt_fin_intervention, nature_intervention,
+             duree_intervention, id_velo)
+        VALUES (intervention, NULL,
+                CASE i % 4 WHEN 0 THEN 'Revision generale'
+                     WHEN 1 THEN 'Freins' WHEN 2 THEN 'Pneu' ELSE 'Batterie' END,
+                20 + (i % 5) * 15, velos_ids[i])
+        RETURNING id_maintenance INTO maintenance_id;
+
+        UPDATE historique_maintenances
+        SET dt_fin_intervention = intervention
+        WHERE id_maintenance = maintenance_id;
+    END LOOP;
+
+    -- Cent trajets termines : depart et arrivee a la meme station.
+    -- INSERT : T1 et T2 ; UPDATE : T3. T7 valide les transitions.
     FOR i IN 1..100 LOOP
         velo_index := 1 + ((i - 1) % 45);
         station_index := 1 + ((velo_index - 1) % 10);
         depart := DATE '2026-09-01' + ((i - 1) / 45) * 7;
+
         INSERT INTO emprunts (dt_depart, dt_arrive, distance_parcourue,
                               id_velo, id_station_depart, id_station_arrive, id_adherent)
-        VALUES (depart, depart, (50 + ((i * 13) % 900)) / 100.0,
+        VALUES (depart, NULL, NULL,
                 velos_ids[velo_index], stations_ids[station_index],
-                stations_ids[station_index], adherents_ids[1 + ((i - 1) % 30)]);
+                NULL, adherents_ids[1 + ((i - 1) % 30)])
+        RETURNING id_emprunt INTO emprunt_id;
+
+        UPDATE emprunts
+        SET dt_arrive = depart,
+            distance_parcourue = (50 + ((i * 13) % 900)) / 100.0,
+            id_station_arrive = stations_ids[station_index]
+        WHERE id_emprunt = emprunt_id;
     END LOOP;
 
-    -- Cinq emprunts en cours.
+    -- Cinq maintenances en cours : velos 41 a 45.
+    FOR i IN 41..45 LOOP
+        INSERT INTO historique_maintenances
+            (dt_intervention, dt_fin_intervention, nature_intervention,
+             duree_intervention, id_velo)
+        VALUES (DATE '2026-11-05', NULL, 'Revision generale', NULL, velos_ids[i]);
+    END LOOP;
+
+    -- Cinq emprunts en cours : velos 46 a 50.
     FOR i IN 46..50 LOOP
         INSERT INTO emprunts (dt_depart, dt_arrive, distance_parcourue,
                               id_velo, id_station_depart, id_station_arrive, id_adherent)
         VALUES (DATE '2026-11-05', NULL, NULL, velos_ids[i],
                 stations_ids[1 + ((i - 1) % 10)], NULL, adherents_ids[i - 45]);
-    END LOOP;
 
-    -- Duree en minutes ; interventions anterieures aux trajets.
-    FOR i IN 1..20 LOOP
-        INSERT INTO historique_maintenances
-            (dt_intervention, nature_intervention, duree_intervention, id_velo)
-        VALUES (DATE '2026-08-01' + i,
-                CASE i % 4 WHEN 0 THEN 'Revision generale'
-                     WHEN 1 THEN 'Freins' WHEN 2 THEN 'Pneu' ELSE 'Batterie' END,
-                20 + (i % 5) * 15, velos_ids[i]);
+        -- Les triggers actuels ne gerent pas la localisation du velo.
+        UPDATE velos
+        SET id_station = NULL
+        WHERE id_velo = velos_ids[i];
     END LOOP;
 END;
 $$;
@@ -118,3 +151,5 @@ UNION ALL SELECT 'adherents', count(*) FROM adherents
 UNION ALL SELECT 'velos', count(*) FROM velos
 UNION ALL SELECT 'emprunts', count(*) FROM emprunts
 UNION ALL SELECT 'historique_maintenances', count(*) FROM historique_maintenances;
+
+SELECT etat, count(*) AS total FROM velos GROUP BY etat ORDER BY etat;
