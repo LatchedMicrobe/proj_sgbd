@@ -1,0 +1,101 @@
+Après la définition du modèle relationnel, la base de données a été implémentée à l'aide de PostgreSQL, utilisé comme système de gestion de bases de données (SGBD), et du langage SQL pour la définition, la manipulation et l'interrogation des données.
+
+\subsection{Types de données}
+
+Les types de données ont été sélectionnés en fonction de la nature des informations stockées dans chaque attribut.
+
+\begin{itemize}
+  \item \texttt{SERIAL} : génération automatique des identifiants;
+  \item \texttt{INTEGER} : capacité des stations, niveau de batterie;
+  \item \texttt{NUMERIC} : distance parcourue lors d'un emprunt;
+  \item \texttt{VARCHAR} : informations textuelles telles que les noms, les marques et les modèles;
+  \item \texttt{DATE} : dates d'emprunt, d'inscription, de maintenance et de mise en service;
+  \item \texttt{TIME} : heures de départ et d'arrivée des emprunts.
+\end{itemize}
+
+Les tables sont créées dans le fichier `create.sql` suivant les relations du modèle relationnel, en respectant les contraintes d'intégrité définies (clé primaire, clé étrangère et contraintes `CHECK`). Elles sont ensuite peuplées avec des données dans le fichier `insert.sql` et peuvent être supprimées à l'aide du fichier `drop.sql`.
+
+\subsection{Indices partielles e Triggers}
+
+Des contraintes supplémentaires ont également été mises en place pour les règles de gestion de notre système qui concernent plusieurs tables simultanément et qui ne peuvent donc pas être garanties par de simples contraintes.
+
+Deux de ces contraintes supplémentaires ont été définies dans les spécifications du projet. La première stipule qu'un adhérent ne peut pas avoir deux emprunts en cours simultanément, tandis que la seconde interdit qu'un même vélo soit associé à plusieurs opérations de maintenance en cours. Pour respecter ces contraintes, des index uniques partiels ont été utilisés.
+
+Il s'agit d'index créés sur certains attributs d'une table, mais qui ne prennent en compte que les enregistrements respectant une condition spécifique. Dans notre cas, des index uniques partiels ont été créés sur les clés étrangères \texttt{id\_velo} et \texttt{id\_adherent} de la table \texttt{emprunts}, ainsi que sur \texttt{id\_velo} de la table \texttt{historique\_maintenances}, avec la condition que la date de fin de ces opérations soit \texttt{NULL} (c'est-à-dire qu'elles soient encore en cours).
+
+Ainsi, si un adhérent ou un vélo tente d'être associé à un nouvel emprunt ou à une nouvelle opération de maintenance alors qu'une opération du même type est déjà en cours, le SGBD rejette l'insertion en raison de la violation de la contrainte d'unicité. Cela garantit qu'un adhérent ne peut pas avoir deux emprunts en cours et qu'un vélo ne peut pas être associé à plusieurs emprunts ou opérations de maintenance simultanément. Ces garanties sont assurées directement par le SGBD, sans nécessiter de mécanismes de verrouillage supplémentaires pour ces contraintes. Le système peut ainsi garantir l'unicité même lorsque plusieurs transactions concurrentes tentent d'effectuer des opérations incompatibles.
+
+En complément, le projet comporte d'autres règles de gestion qui impliquent plusieurs tables. Parmi celles-ci :
+
+\begin{itemize}
+  \item Un vélo ne peut être emprunté que si son niveau de batterie est suffisant et s'il est disponible. Son état doit alors être mis à jour en « en emprunt ».
+  \item Un vélo ne peut être placé en maintenance que s'il n'est pas déjà emprunté ou en cours de maintenance. Son état doit alors être mis à jour en « en maintenance ».
+  \item Un vélo ne peut passer de l'état « en emprunt » ou « en maintenance » à l'état « disponible » que lorsque l'opération correspondante est terminée.
+\end{itemize}
+
+Pour respecter ces règles, plusieurs triggers ont été implémentés. Ces triggers sont exécutés automatiquement lors de l'insertion ou de la modification de certains enregistrements dans les tables. Lorsqu'ils sont exécutés avant une opération (\texttt{BEFORE}), ils peuvent vérifier si les nouvelles valeurs respectent les règles de gestion avant que la modification ne soit effectuée. Lorsqu'ils sont exécutés après une opération (\texttt{AFTER}), ils peuvent notamment mettre à jour les enregistrements d'autres tables afin de maintenir la cohérence des données.
+
+Les triggers suivants ont ainsi été implémentés :
+
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabularx}{\textwidth}{>{\centering\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{4cm} X}
+    \toprule
+    \textbf{Trigger} & \textbf{Événement} & \textbf{Objectif} \\
+    \midrule
+    T1 & \texttt{BEFORE INSERT}
+       & Vérifie si un vélo dispose d'une batterie suffisamment chargée et présente l'état requis pour pouvoir être emprunté. \\
+    T2 & \texttt{AFTER INSERT}
+       & Met à jour l'état du vélo à « en emprunt » afin de signaler son association à un emprunt. \\
+    T3 & \texttt{AFTER UPDATE}
+       & Met à jour l'état du vélo lorsque la date d'arrivée à une autre station a été renseignée. \\
+    T4 & \texttt{BEFORE INSERT}
+       & Vérifie si l'état actuel du vélo permet son passage en maintenance. \\
+    T5 & \texttt{AFTER INSERT}
+       & Met à jour l'état du vélo à « en maintenance » afin de signaler son association à une opération de maintenance. \\
+    T6 & \texttt{AFTER UPDATE}
+       & Met à jour l'état du vélo lorsque la date de fin de maintenance a été renseignée. \\
+    T7 & \texttt{BEFORE UPDATE OF etat}
+       & Vérifie la validité des transitions d'état du vélo (par exemple, un vélo ne peut pas passer directement de l'état « en emprunt » à l'état « en maintenance »). \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Triggers implémentés pour garantir les règles de gestion}
+  \label{tab:triggers}
+\end{table}
+
+Grâce à ces triggers, le système s'est montré capable de maintenir la cohérence des données et des états sans grande difficulté. En particulier, les triggers T1, T3, T4 et T6 sont chargés d'acquérir un verrou sur l'état du vélo, empêchant plusieurs requêtes SQL de mettre à jour simultanément l'état d'un même vélo, ce qui provoquerait des conditions de concurrence.
+
+\subsection{Mise en œuvre des règles de gestion}
+
+Le tableau suivant indique, pour chaque règle de gestion, le mécanisme qui la garantit.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|c|p{11cm}|}
+\hline
+\textbf{RG} & \textbf{Mécanisme} \\
+\hline
+RG1 & \texttt{PRIMARY KEY} (\texttt{SERIAL}) \\
+\hline
+RG2 & \texttt{CHECK (etat IN ('disponible', 'en emprunt', 'en maintenance', 'en panne'))} + trigger T7 \\
+\hline
+RG3 & \texttt{CHECK (niveau\_de\_charge\_baterie BETWEEN 0 AND 100)} \\
+\hline
+RG4 & Vérifiée dans les requêtes de mise à jour (modification de capacité, retour d'emprunt), mais non garantie par la base (voir limites) \\
+\hline
+RG5 & Trigger T1 \\
+\hline
+RG6 & Vélo : triggers T1 + T2 ; adhérent : index unique partiel sur les emprunts non terminés \\
+\hline
+RG7 & \texttt{NOT NULL} sur les clés étrangères vélo, adhérent et station de départ \\
+\hline
+RG8 & [\texttt{CHECK} sur les dates, ou non garantie (voir limites)] \\
+\hline
+RG9 & Clé étrangère \texttt{id\_velo NOT NULL} + index unique partiel sur les maintenances non terminées + trigger T4 \\
+\hline
+RG10 & Trigger T7 \\
+\hline
+\end{tabular}
+\caption{Mécanisme garantissant chaque règle de gestion}
+\end{table}

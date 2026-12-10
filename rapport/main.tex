@@ -11,6 +11,8 @@
 \usepackage{tabularx}
 \usepackage{array}
 \usepackage{float}
+\usepackage{amssymb}
+\newcommand{\lojoin}{\mathbin{]\mkern-5.8mu\bowtie}}
 
 \begin{document}
 
@@ -63,17 +65,24 @@
 \input{MC.tex}
 
 \section{Modèle relationnel}
+\input{MR.tex}
 
 \section{Implémentation dans le SGBD}
+\input{implementation.tex}
 
 \section{Consultation et mise à jour}
+\input{consultation.tex}
 
 \section{Interface Web}
+\input{interface.tex}
 
 \section{Tests et validation}
 \input{tests.tex}
+
 \section{Limitations et améliorations}
 \input{limitation_amelioration.tex}
+
 \section*{Conclusion}
 \input{conclusion.tex}
+
 \end{document}

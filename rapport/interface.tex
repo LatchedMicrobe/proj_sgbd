@@ -1,0 +1,139 @@
+Une interface web a été développée pour consulter et gérer les données de la flotte sans écrire de commandes SQL. Elle est organisée en plusieurs pages, une par grande fonctionnalité du système.
+
+\subsection{Technologies utilisées}
+
+\begin{itemize}
+  \item \textbf{HTML} : structure des pages et des formulaires ;
+  \item \textbf{CSS} : mise en forme de l'interface ;
+  \item \textbf{PHP} : traitement des formulaires, exécution des requêtes SQL et génération dynamique des pages ;
+  \item \textbf{PostgreSQL} : stockage et gestion des données.
+\end{itemize}
+
+\subsection{Architecture de l'application}
+
+L'application est organisée en trois couches :
+\begin{itemize}
+  \item \textbf{Présentation} : affichage des informations, des formulaires, des tableaux et de la navigation ;
+  \item \textbf{Traitement} : traitement des requêtes, validation des données et communication avec la base, en PHP ;
+  \item \textbf{Données} : stockage et gestion des informations dans PostgreSQL.
+\end{itemize}
+
+Deux choix facilitent la maintenance :
+\begin{itemize}
+  \item la connexion à la base est centralisée dans le fichier \texttt{connect\_pg.php}, que toutes les pages réutilisent ;
+  \item les éléments communs aux pages sont regroupés dans \texttt{header.php} et \texttt{footer.php}, ce qui garantit une présentation homogène.
+\end{itemize}
+
+\subsection{Déploiement}
+
+L'application est déployée sur le serveur pédagogique de Bordeaux INP. Le serveur impose une restriction : elle n'est accessible que depuis le réseau interne de l'école.
+
+\subsection{Pages}
+
+Les requêtes qui prennent des paramètres sont associées à des formulaires : commune, station, semaine ou mois. Les résultats s'affichent sous forme de tableaux, et un message apparaît si aucun résultat n'est trouvé ou si une erreur se produit.
+
+\subsubsection*{Accueil}
+
+La page d'accueil présente le système et donne accès aux autres pages.
+
+\subsubsection*{Vélos}
+
+Cette page affiche les caractéristiques, la position, l'état et le niveau de batterie de chaque vélo. Elle propose aussi les requêtes sur la disponibilité et l'utilisation des vélos.
+
+\subsubsection*{Stations}
+
+La page des stations permet de consulter :
+\begin{itemize}
+  \item la liste des stations, avec leur capacité, leur nombre de vélos et leurs places disponibles ;
+  \item les stations situées dans une commune donnée ;
+  \item les stations disposant d'au moins deux vélos disponibles dont la batterie dépasse 50\,\%.
+\end{itemize}
+
+\subsubsection*{Statistiques}
+
+Cette page regroupe les six requêtes statistiques : utilisation de la flotte, distances parcourues, fréquentation des stations et maintenance. Pour les statistiques portant sur une période, un formulaire permet de choisir la semaine ou le mois.
+
+\subsubsection*{Opérations}
+
+Cette page regroupe les opérations de mise à jour présentées en section~\ref{sec:maj}. Chaque opération correspond à une action concrète du service, et non à une modification directe d'une table :
+\begin{itemize}
+  \item \textbf{Emprunts} : démarrer un emprunt (vélo et adhérent) et le terminer (station d'arrivée, distance parcourue) ;
+  \item \textbf{Vélos} : recharger un vélo, l'envoyer en maintenance, l'en sortir ;
+  \item \textbf{Stations} : modifier la capacité ;
+  \item \textbf{Adhérents} : modifier le nom, l'email ou l'adresse.
+\end{itemize}
+
+Chaque opération vérifie ses conditions avant d'agir : vélo disponible, place libre dans la station d'arrivée, capacité suffisante, etc. Si une condition n'est pas remplie, rien n'est modifié et un message l'explique.
+
+\subsubsection*{Gestion des données}
+
+Cette page est réservée à l'administrateur. Elle permet de consulter, ajouter, modifier et supprimer les enregistrements de chaque table. Les formulaires s'adaptent à la table choisie, et les clés étrangères se choisissent dans une liste déroulante des enregistrements existants, ce qui évite de saisir une référence invalide. Contrairement à la page Opérations, elle agit directement sur les tables : seules les contraintes et les triggers de la base contrôlent alors les modifications.
+
+\subsection*{Mise à jour}
+
+Depuis l'interface web, l'utilisateur peut modifier les enregistrements existants. Il peut par exemple clôturer un emprunt en indiquant la station et l'heure d'arrivée, terminer une opération de maintenance ou corriger les informations d'un vélo, d'une station ou d'un adhérent. Chaque modification se fait depuis un formulaire déjà rempli avec les valeurs actuelles de l'enregistrement. 
+
+\subsection{Fonctionnalités de consultation}
+
+Les requêtes SQL ont été intégrées à l'interface web. Les utilisateurs peuvent ainsi récupérer des informations de manière dynamique.
+
+Pour les requêtes qui nécessitent des paramètres, des formulaires permettent de sélectionner ou de saisir des valeurs telles que les communes, les stations, les dates et les périodes.
+
+Les informations saisies sont traitées par PHP et utilisées lors de l'exécution des requêtes SQL. Les résultats sont ensuite présentés dans des tableaux HTML.
+
+Un message s'affiche également lorsqu'aucun résultat n'est trouvé ou lorsqu'une erreur survient pendant l'exécution d'une requête.
+
+\subsection{Fonctionnalités de gestion des données}
+
+L'interface d'administration propose les opérations CRUD (\textit{Create, Read, Update, Delete}) pour les six tables de la base de données.
+
+\begin{table}[htbp]
+  \centering
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{lll}
+    \toprule
+    \textbf{Opération} & \textbf{Commande SQL} & \textbf{Finalité} \\
+    \midrule
+    Create & \texttt{INSERT} & Créer de nouveaux enregistrements. \\
+    Read   & \texttt{SELECT} & Consulter les enregistrements existants. \\
+    Update & \texttt{UPDATE} & Modifier les informations. \\
+    Delete & \texttt{DELETE} & Supprimer des enregistrements. \\
+    \bottomrule
+  \end{tabular}
+  \caption{Opérations CRUD disponibles dans l'interface d'administration}
+  \label{tab:crud}
+\end{table}
+
+Pour faciliter le remplissage des formulaires et préserver l'intégrité référentielle, les champs associés à des clés étrangères proposent une sélection parmi les enregistrements des tables liées.
+
+L'interface affiche également un message de confirmation ou d'erreur après chaque opération.
+
+\subsection{Validation des données et sécurité}
+
+Lors du développement de l'interface web, des mécanismes de validation et de sécurité ont été mis en place afin de réduire les risques liés à la manipulation des données. Parmi ceux-ci :
+
+\begin{itemize}
+  \item la validation des données reçues par les formulaires ;
+  \item l'utilisation de requêtes paramétrées au moyen de la fonction \texttt{pg\_query\_params()}, ce qui réduit le risque d'injection SQL ;
+  \item l'utilisation de la fonction \texttt{htmlspecialchars()}, afin d'empêcher que le contenu saisi par les utilisateurs soit interprété comme du HTML ;
+  \item l'utilisation de jetons CSRF dans les formulaires d'administration ;
+  \item la protection de l'accès à la page de gestion par authentification, lorsque celle-ci est configurée dans l'environnement de déploiement ;
+  \item la gestion des erreurs lors de l'exécution des requêtes SQL.
+\end{itemize}
+
+Ces mécanismes complètent les contraintes d'intégrité définies directement dans la base de données.
+
+\subsection{Sécurité et contrôle d'accès à l'application}
+
+L'application distingue deux types d'accès :
+
+\begin{itemize}
+  \item \textbf{Accès en consultation} : permet de visualiser les données et les statistiques du système sans authentification.
+  \item \textbf{Accès administrateur} : réservé aux opérations d'insertion, de mise à jour et de suppression d'enregistrements ; il est protégé par une authentification par nom d'utilisateur et mot de passe.
+\end{itemize}
+
+La protection de l'interface d'administration vise à empêcher les modifications non autorisées de la base de données et à préserver l'intégrité des informations.
+
+Le mécanisme d'authentification repose sur HTTPS, et le mot de passe est stocké sous forme de hachage plutôt qu'en texte brut. Les identifiants administrateur ne sont pas divulgués dans le code source public ni dans le rapport.
+
+Pour accéder à l'espace d'administration : utilisateur \texttt{admin}, mot de passe \texttt{12345678}.
