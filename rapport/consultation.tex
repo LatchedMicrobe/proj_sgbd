@@ -1,0 +1,157 @@
+Une fois la base créée et peuplée, des requêtes SQL ont été écrites pour consulter, analyser et mettre à jour les données. Elles se répartissent en trois catégories : les requêtes de consultation, les requêtes statistiques et les opérations de mise à jour.
+ 
+\subsection{Requêtes de consultation}
+ 
+Les huit requêtes demandées dans l'énoncé ont été écrites en SQL. Les plus complexes sont accompagnées de leur expression en algèbre relationnelle. Les valeurs fixées dans les requêtes (\texttt{'Talence'}, \texttt{id\_station = 2}, \texttt{id\_adherent = 1}) servent d'exemples et sont paramétrées dans l'interface web.
+ 
+\subsubsection*{Q1 : Stations d'une commune donnée, avec leur capacité, leur nombre de vélos et leurs places disponibles}
+ 
+\[
+\gamma_{\text{id\_station},\,\text{nom\_station},\,\text{capacite};\ \text{COUNT}(\text{id\_velo}) \to \text{nb\_velos}}
+\Big( \sigma_{\text{commune} = \text{'Talence'}}(\text{Stations} \bowtie \text{Adresses}) \lojoin \text{Velos} \Big)
+\]
+ 
+La jointure externe gauche garde les stations vides, dont le compteur vaut alors 0. Le nombre de places disponibles ($\text{capacite} - \text{nb\_velos}$) est calculé dans la requête et non stocké, conformément aux choix de modélisation.
+ 
+\subsubsection*{Q2 : Vélos disponibles dans une station donnée, classés par niveau de charge décroissant}
+ 
+Sélection des vélos de la station dont l'état est « disponible », triés par niveau de batterie décroissant.
+ 
+\subsubsection*{Q3 : Stations disposant d'au moins deux vélos disponibles dont la batterie dépasse 50\,\%}
+ 
+\[
+\text{Stations} \ltimes \sigma_{\text{nb} \geq 2}\Big( \gamma_{\text{id\_station};\ \text{COUNT}(\text{id\_velo}) \to \text{nb}}
+\big( \sigma_{\text{etat} = \text{'disponible'} \,\wedge\, \text{batterie} > 50}(\text{Velos}) \big) \Big)
+\]
+ 
+Une sous-requête corrélée compte, pour chaque station, les vélos qui remplissent les deux conditions. On ne garde que les stations dont le compte atteint 2.
+ 
+\subsubsection*{Q4 : Vélos en cours d'utilisation, avec leur station de départ et l'heure de début de l'emprunt}
+ 
+Jointure entre emprunts, vélos et stations (station de départ), limitée aux emprunts dont la date de retour n'est pas renseignée, c'est-à-dire aux emprunts en cours.
+ 
+\subsubsection*{Q5 : Historique des emprunts d'un adhérent, avec les stations de départ et d'arrivée, les dates et les distances parcourues}
+ 
+La table des stations est jointe deux fois sous deux alias, puisqu'un emprunt y fait référence deux fois avec des rôles différents (départ et arrivée).
+ 
+\subsubsection*{Q6 : Adhérents ayant emprunté au moins deux vélos différents au cours d'une même journée}
+ 
+\[
+\pi_{\text{id\_adherent},\,\text{nom\_adherent},\,\text{prenom}} \Big( \text{Adherents} \bowtie
+\sigma_{\text{nb} \geq 2}\big( \gamma_{\text{id\_adherent},\ \text{date}(\text{dt\_depart});\ \text{COUNT}(\text{DISTINCT id\_velo}) \to \text{nb}}(\text{Emprunts}) \big) \Big)
+\]
+ 
+Les emprunts sont regroupés par adhérent et par jour, puis on compte les vélos distincts. Le \texttt{DISTINCT} final évite qu'un adhérent apparaisse plusieurs fois s'il remplit la condition sur plusieurs journées.
+ 
+\subsubsection*{Q7 : Vélos n'ayant jamais été empruntés}
+ 
+Différence ensembliste (\texttt{EXCEPT}) : on retire de l'ensemble des vélos ceux qui apparaissent au moins une fois dans les emprunts.
+ 
+\subsubsection*{Q8 : Vélos actuellement en maintenance, avec les informations de leur dernière intervention}
+ 
+\[
+\text{Derniere} \leftarrow \gamma_{\text{id\_velo};\ \text{MAX}(\text{dt\_intervention}) \to \text{dt\_intervention}}(\text{Historique})
+\]
+\[
+\pi_{\text{id\_velo},\,\text{dt\_intervention},\,\text{nature\_intervention},\,\text{duree\_intervention}}
+\Big( \sigma_{\text{etat} = \text{'en maintenance'}}(\text{Velos}) \bowtie \text{Historique} \bowtie \text{Derniere} \Big)
+\]
+ 
+Une sous-requête corrélée cherche, pour chaque vélo, la date de sa dernière intervention. La jointure naturelle sur (\texttt{id\_velo}, \texttt{dt\_intervention}) ne garde que la ligne d'historique qui correspond à cette date.
+ 
+\subsection{Requêtes statistiques}
+ 
+\subsubsection*{S1 : Utilisation des vélos : pour chaque vélo, nombre total d'emprunts et nombre d'adhérents distincts l'ayant utilisé au cours des trente derniers jours}
+ 
+\[
+E_{30} \leftarrow \sigma_{\text{dt\_depart} \,\in\, [\text{now} - 30\text{j},\ \text{now}]}(\text{Emprunts})
+\]
+\[
+\gamma_{\text{id\_velo};\ \text{COUNT}(\text{id\_emprunt}) \to \text{nb\_emprunts},\ \text{COUNT}(\text{DISTINCT id\_adherent}) \to \text{nb\_adherents}}
+\big( \text{Velos} \lojoin E_{30} \big)
+\]
+ 
+La condition de date est placée dans la clause \texttt{ON} de la jointure externe, et non dans le \texttt{WHERE}. Ainsi, les vélos qui n'ont aucun emprunt sur la période restent dans le résultat, avec 0. Un \texttt{WHERE} les aurait éliminés.
+ 
+\subsubsection*{S2 : Distances parcourues : pour chaque vélo, distance totale et distance moyenne parcourues au cours d'une semaine donnée}
+ 
+Même structure que S1 : une jointure externe dont la condition de période est dans le \texttt{ON}, puis une agrégation avec \texttt{SUM} et \texttt{AVG} sur la distance parcourue.
+ 
+\subsubsection*{S3 : Vélos fortement utilisés : vélos ayant effectué au moins dix trajets au cours des trente derniers jours, classés par nombre de trajets décroissant}
+ 
+Les emprunts de la période sont regroupés par vélo, filtrés par \texttt{HAVING COUNT(...) >= 10}, puis triés. Ici une jointure interne suffit, puisqu'un vélo sans trajet ne peut pas atteindre le seuil.
+ 
+\subsubsection*{S4 : Fréquentation des stations : pour chaque station, nombre de départs et d'arrivées au cours d'un mois donné}
+ 
+\[
+D \leftarrow \gamma_{\text{id\_station\_depart};\ \text{COUNT}(*) \to \text{nb\_depart}}
+\big( \sigma_{\text{dt\_depart} \,\in\, \text{mois}}(\text{Emprunts}) \big)
+\]
+\[
+A \leftarrow \gamma_{\text{id\_station\_arrive};\ \text{COUNT}(*) \to \text{nb\_arrive}}
+\big( \sigma_{\text{dt\_arrive} \,\in\, \text{mois}}(\text{Emprunts}) \big)
+\]
+\[
+\pi_{\text{id\_station},\,\text{nom\_station},\,\text{nb\_depart},\,\text{nb\_arrive}}
+\Big( \big( \text{Stations} \lojoin_{\text{id\_station} = \text{id\_station\_depart}} D \big)
+\lojoin_{\text{id\_station} = \text{id\_station\_arrive}} A \Big)
+\]
+ 
+Une station peut apparaître comme station de départ et comme station d'arrivée : les deux rôles sont donc comptés séparément. En SQL, les deux comptages sont réunis par un \texttt{UNION ALL} puis sommés par station, ce qui équivaut aux deux jointures externes ci-dessus. \texttt{COALESCE} met 0 pour les stations sans mouvement.
+ 
+\subsubsection*{S5 : Statistiques de maintenance : pour chaque vélo ayant eu au moins une intervention sur la période, nombre d'interventions et durée totale d'indisponibilité}
+ 
+Les interventions de la période sont regroupées par vélo, avec \texttt{COUNT} pour le nombre et \texttt{SUM} sur \texttt{duree\_intervention} pour la durée totale.
+ 
+\subsubsection*{S6 : Classement des stations : pour chaque commune, les trois stations ayant enregistré le plus de départs au cours des trente derniers jours}
+ 
+\[
+D \leftarrow \gamma_{\text{commune},\,\text{id\_station},\,\text{nom\_station};\ \text{COUNT}(*) \to \text{nb}}
+\Big( \sigma_{\text{dt\_depart} \,\in\, [\text{now} - 30\text{j},\ \text{now}]}(\text{Emprunts})
+\bowtie_{\text{id\_station\_depart} = \text{id\_station}} \text{Stations} \bowtie \text{Adresses} \Big)
+\]
+\[
+\sigma_{\text{rang} < 3} \Big( \gamma_{d_1.*;\ \text{COUNT}(d_2.\text{id\_station}) \to \text{rang}}
+\big( \rho_{d_1}(D) \lojoin_{\theta}\, \rho_{d_2}(D) \big) \Big)
+\]
+\[
+\theta :\ d_2.\text{commune} = d_1.\text{commune} \ \wedge\ \big( d_2.\text{nb} > d_1.\text{nb} \ \vee\ (d_2.\text{nb} = d_1.\text{nb} \ \wedge\ d_2.\text{id\_station} < d_1.\text{id\_station}) \big)
+\]
+ 
+Le rang d'une station est le nombre de stations de la même commune qui la devancent. On garde celles dont le rang est inférieur à 3. En cas d'égalité, l'identifiant de station départage, ce qui garantit exactement trois stations par commune (ou moins, si la commune en a moins). La sous-requête corrélée remplace les fonctions de fenêtrage comme \texttt{RANK()}, et reste donc dans le cadre de l'algèbre relationnelle.
+ 
+\subsection{Opérations de mise à jour}
+ 
+Les opérations qui touchent plusieurs tables sont écrites en une seule requête, avec une expression de table commune modifiante (\texttt{WITH \ldots{} RETURNING}). La première modification ne renvoie une ligne que si sa condition est remplie, et la seconde ne s'exécute que sur cette ligne. Si la condition échoue, aucune des deux tables n'est modifiée, ce qui évite les états incohérents, par exemple un emprunt créé pour un vélo qui n'était pas disponible.
+ 
+\subsubsection*{Vélos}
+ 
+\paragraph{Recharger un vélo.}
+La batterie est remise à 100\,\%, à condition que le vélo soit rattaché à une station.
+ 
+\paragraph{Envoyer un vélo en maintenance.}
+Le vélo passe à l'état « en maintenance », sauf s'il est en emprunt. Une intervention est alors ouverte dans l'historique, avec sa date de début et sa nature. Sa date de fin reste vide tant que l'intervention n'est pas terminée.
+ 
+\paragraph{Sortir un vélo de maintenance.}
+Le vélo redevient disponible. L'intervention en cours est clôturée avec sa date de fin, et sa durée est calculée à ce moment-là (\texttt{CURRENT\_DATE - dt\_intervention}).
+ 
+\subsubsection*{Stations}
+ 
+\paragraph{Modifier la capacité d'une station.}
+La nouvelle capacité n'est appliquée que si elle reste supérieure ou égale au nombre de vélos déjà présents dans la station (RG4).
+ 
+\subsubsection*{Adhérents}
+ 
+\paragraph{Modifier le nom ou l'email d'un adhérent.}
+Mise à jour directe de l'attribut.
+ 
+\paragraph{Modifier l'adresse d'un adhérent.}
+Une nouvelle adresse est créée, puis l'adhérent y est rattaché, en une seule opération.
+ 
+\subsubsection*{Emprunts}
+ 
+\paragraph{Créer un emprunt.}
+Si le vélo est disponible et rattaché à une station, il passe à l'état « en emprunt » et est détaché de sa station (\texttt{id\_station = NULL}). L'emprunt est créé en même temps, avec comme station de départ l'ancienne station du vélo. Celle-ci est récupérée par une auto-jointure sur \texttt{Velos}, puisque \texttt{RETURNING} renvoie les valeurs après modification.
+ 
+\paragraph{Terminer un emprunt.}
+L'emprunt en cours du vélo est complété (station d'arrivée, date, heure, distance), à condition que la station d'arrivée ait au moins une place libre (RG4). Le vélo redevient alors disponible et est rattaché à sa station d'arrivée.

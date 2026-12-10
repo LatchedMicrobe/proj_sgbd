@@ -71,3 +71,27 @@ Avec les entités, on définit les associations entre elles selon les règles de
   \label{tab:cardinalites}
 \end{table}
 
+\subsection{Modèle conceptuelle de données}
+
+Le schéma ci-dessous (figure \ref{fig:mcd}) réunit les entités et les associations définies précédemment. Les cardinalités traduisent les règles de gestions. Les règles qu'une cardinalité ne peut pas exprimer (RG4, RG6, RG7, RG8, RG9) seront mises en œuvre par des contraintes et des triggers lors de l'implémentation.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=20cm]{mcd.jpg}
+    \caption{Modèle conceptuel de données (MCD), présent dans la racine du dépot}
+    \label{fig:mcd}
+\end{figure}
+
+\subsection{Choix de modélisation}
+
+\begin{itemize}
+    \item \textbf{Identifiants :} chaque entité est identifiée par un entier généré automatiquement ;
+    \item \textbf{Adresse :} entité séparée, partagée par Station et Adhérent. On évite ainsi de dupliquer la structure adresse/commune dans deux tables ;
+    \item \textbf{Emprunt :} entité à part entière plutôt que simple association. Elle conserve l'historique complet des trajets de chaque vélo et de chaque adhérent ;
+    \item \textbf{Stations de départ et d'arrivée :} deux associations distinctes vers Station, puisqu'un vélo peut être rendu dans une autre station (RG7). L'arrivée vaut \texttt{NULL} tant que le trajet n'est pas terminé ;
+    \item \textbf{Emprunt en cours :} un emprunt est en cours tant que sa date de retour n'est pas renseignée. C'est ce critère qui permet de contrôler RG6 ;
+    \item \textbf{Position d'un vélo :} association directe Vélo--Station, à \texttt{NULL} lorsque le vélo est en utilisation ou retiré. On connaît ainsi sa position sans parcourir l'historique des emprunts ;
+    \item \textbf{Disponibilité :} portée par l'attribut \texttt{état} du vélo, sans entité dédiée ;
+    \item \textbf{Maintenance :} entité séparée, rattachée au vélo, qui permet d'enregistrer plusieurs interventions au cours de sa vie (RG10) ;
+    \item \textbf{Places libres :} calculées (capacité - nombre de vélos présents) plutôt que stockées, pour éviter une donnée redondante qui pourrait devenir incohérente.
+\end{itemize}

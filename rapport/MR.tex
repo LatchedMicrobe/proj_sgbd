@@ -1,0 +1,38 @@
+Après l’élaboration et la révision du modèle conceptuel de données (MCD), celui-ci a été transformé en modèle relationnel (MR), afin de définir la structure logique de la base de données.
+Cette étape a consisté à transformer les entités en relations, à définir les clés primaires et étrangères et à représenter les associations identifiées lors de la modélisation conceptuelle.
+
+\subsection{Schema relationnel}
+
+Notre modèle relationnel (fig \ref{tab:schema_relationnel}) est composé de six relations, correspondant aux entités identifiées lors de la modélisation conceptuelle.
+
+\begin{table}[H]
+    \begin{verbatim}
+Velo(id_velo, marque, modele, dt_mise_en_service, kilometrage,
+     etat, niveau_de_charge_batterie, #id_station)
+
+Historique_Maintenance(id_maintenance, dt_intervention,
+     dt_fin_intervention, nature_intervention,
+     duree_intervention, #id_velo(NonNull))
+
+Stations(id_station, nom_station, coordonnees_GPS, capacite,
+     #id_adresse(NonNull, Unique))
+
+Adresse(id_adresse, adresse, commune)
+
+Adherents(id_adherent, nom_adherent, prenom, email, numero_tel,
+     dt_adhesion, #id_adresse(NonNull))
+
+Emprunts(id_emprunts, dt_departure, dt_arrive, distance_parcourue,
+     #id_velo(NonNull), #id_station_depart(NonNull),
+     #id_station_arrive, #id_adherent(NonNull))
+    \end{verbatim}
+    \caption{Schéma relationnel de la base de données}
+    \label{tab:schema_relationnel}
+\end{table}
+
+Le schéma relationnel respecte la troisième forme normale (3FN).
+\begin{itemize}
+    \item Les attributs sont atomiques (1FN) ;
+    \item Toutes les tables ont une clé primaire simple, donc aucune dépendance partielle n'est possible (2FN) ;
+    \item Aucun attribut non-clé ne dépend d'un autre attribut non-clé : par exemple, la commune est stockée dans Adresse et non dans Adhérents ou Stations (3FN).
+\end{itemize}
