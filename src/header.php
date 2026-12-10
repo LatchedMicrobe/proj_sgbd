@@ -11,7 +11,8 @@ $pages = [
     'emprunts.php' => 'Emprunts',
     'maintenances.php' => 'Maintenance',
     'statistiques.php' => 'Statistiques',
-    'gestion.php' => 'Gestion des données'
+    'gestion.php' => 'Gestion des données',
+    'update.php' => 'Opérations'
 ];
 
 ?>
