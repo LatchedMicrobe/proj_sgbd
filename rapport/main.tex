@@ -5,6 +5,7 @@
 \usepackage[french]{babel}
 \usepackage[a4paper,margin=2.5cm]{geometry}
 \usepackage{graphicx}
+\usepackage{hyperref}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -54,7 +55,11 @@
 \section*{Introduction}
 \input{introduction.tex}
 
+
 \tableofcontents
+\clearpage
+
+
 
 \section{Analyse et modélisation conceptuelle}
 \input{MC.tex}
@@ -71,9 +76,9 @@
 \section{Interface Web}
 
 \section{Tests et validation}
-
+\input{tests.tex}
 \section{Limitations et améliorations}
-
+\input{limitation_amelioration.tex}
 \section*{Conclusion}
-
+\input{conclusion.tex}
 \end{document}

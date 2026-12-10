@@ -1,0 +1,15 @@
+La phase de tests et de validation a pour objectif de vérifier le fonctionnement de la base de données et de l’interface web, en s’assurant que les fonctionnalités développées répondent aux exigences présentées dans l’énoncé.
+Pour cela, différents scénarios de test ont été définis, couvrant aussi bien les situations d’utilisation normale que les situations exceptionnelles.
+
+\subsection{Tests de consultation SQL}
+
+Au cours du développement du projet, des requêtes ont été exécutées directement dans PostgreSQL à partir des données insérées dans la base. L’analyse des résultats a permis d’identifier des problèmes dans les requêtes et d’apporter des corrections à leur implémentation.
+
+\subsection{Tests de restriction d’intégralité}
+
+Des contraintes d’intégrité ont été définies dans la base de données afin de préserver la cohérence des informations. Cependant, une campagne complète de tests spécifiques couvrant l’ensemble des contraintes implémentées n’a pas été documentée.
+
+\subsection{Tests d’interface web}
+
+L’interface web a été développée pour intégrer les requêtes SQL et les opérations de gestion des données. Des mécanismes de validation des formulaires et de gestion des erreurs ont été implémentés afin de faciliter l’identification des saisies invalides et des problèmes survenant lors de l’exécution des opérations.
+
